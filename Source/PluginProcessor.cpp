@@ -939,8 +939,9 @@ void QuadShooterProcessor::processReverb (juce::AudioBuffer<float>& buffer)
     juce::Reverb::Parameters rp;
     rp.roomSize = 0.3f + 0.68f * pRevSize->load();   // kleiner Raum .. grosse Halle
     rp.damping  = pRevDamp->load();
+    // juce::Reverb verstaerkt intern: dry x2, wet x3. dryLevel 0.5 = Original unveraendert (0 dB)
     rp.wetLevel = pRevMix->load() * 0.6f;
-    rp.dryLevel = 1.0f;
+    rp.dryLevel = 0.5f;
     rp.width    = 1.0f;
     reverb.setParameters (rp);
 

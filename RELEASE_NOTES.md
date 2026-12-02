@@ -1,5 +1,8 @@
 Free 4-slot one-shot layering sampler for macOS (Apple Silicon), VST3, CLAP and Audio Unit. By Dani Koenig.
 
+### New in v1.0.1
+- **Reverb fix**: switching the reverb on made the whole signal 6 dB louder (also the dry part), so the clipper and limiter worked much harder. The dry signal now passes at its original level, only the reverb is added
+
 ### New in v1.0.0
 - **Automatic analysis**: every one-shot in the library gets a category (Kick, Snare, Clap, Hat, Perc, Bass, Tonal, Vox, FX) and a root note while scanning. The key in the file name is used first (e.g. `Chord_Hit_Dm`, `Kick_F`), otherwise the sound is analysed
 - **Root from file name** also when you load a sample into a slot (shown as "name" under the waveform)
