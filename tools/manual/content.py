@@ -26,7 +26,7 @@ CONTENT = {
  "sections": [
   ("#4fb8ee", "SLOTS A, B, C, D", [
     ("Slot", "Own colour, waveform, MUTE and a fine PITCH slider (plus or minus 12 semitones in 1-cent steps, Shift = 0.2 cent)."),
-    ("Pitch detection", "Every sample is analysed. Claps, hats and noise are marked as no pitch."),
+    ("Root detection", "The key in the file name is used first (Chord_Hit_Dm, Kick_F), otherwise the sound is analysed. Claps, hats and noise are marked as no pitch."),
     ("Root note", "Click the note under a waveform for the root menu, double-click to type it (F#2, Eb1)."),
     ("Prev / Next", "Step through the library for the selected slot."),
   ]),
@@ -39,8 +39,9 @@ CONTENT = {
     ("CUT LOW / HIGH", "High-pass and low-pass."),
     ("VELSENS", "How much key velocity changes the level."),
   ]),
-  ("#1fb3c8", "XY MIX AND KEY SYNC", [
+  ("#1fb3c8", "XY MIX, KEY LOCK AND KEY SYNC", [
     ("XY Mix", "Blends four slots with one dot, equal power. Corner = one slot, centre = all four equal."),
+    ("KEY LOCK", "Choose a key in the header and every tonal slot is tuned to it (closest octave). Swap samples while the track runs and the layer stays in key. Slots without pitch stay unchanged. Overrides Key Sync, off in chromatic mode."),
     ("Key Sync", "Lead slot sets the note. Nearest: same note in the closest octave (keeps each sample's character). Exact: exactly the same note."),
     ("Chromatic", "Plays all slots across the keyboard (C3 = original pitch), polyphonic."),
   ]),
@@ -54,11 +55,16 @@ CONTENT = {
   ]),
   ("#ff7a2f", "LIBRARY", [
     ("Add folders", "Drop a folder. All one-shots are indexed, the files stay where they are."),
+    ("Analysis", "Every one-shot gets a category (Kick, Snare, Clap, Hat, Perc, Bass, Tonal, Vox, FX) and a root note while scanning. Each row shows both."),
+    ("Filter per slot", "The category chips filter the list. The filter is remembered per slot: A on Kick, B on Clap, C on Tonal. Prev / Next in a slot stays in its category."),
     ("Use", "Click = listen. Drag a sample onto a slot = load. Double-click = load into the selected slot."),
+    ("PREVIEW", "On: a click plays the sample. While your DAW is playing, a click loads the sample into the selected slot without playing it, so your pattern plays it in time."),
+    ("Rescan", "Rescans all folders: new files added, missing ones removed, everything analysed again. Right-click a folder to rescan or remove only that folder."),
     ("Import", "Takes over the One Shooter index on first start."),
   ]),
  ],
  "recipes": [
+   ("Stabs in key", "KEY LOCK on your track key. Slot C filtered to Tonal, step through the stabs with the arrows while the loop runs."),
    ("Layered kick", "A kick, B sub sine, C short click. Key Sync on, Nearest. XY Mix between A and B. Clipper 25 % with Auto Gain."),
    ("Snare stack", "A snare, B clap, C noise tail. XY Mix near the centre. Reverb small, MIX 15 %."),
    ("Morphing hit", "Four different hits, automate the XY Mix over a bar for a hit that changes."),
@@ -92,7 +98,7 @@ CONTENT = {
  "sections": [
   ("#4fb8ee", "SLOTS A, B, C, D", [
     ("Slot", "Eigene Farbe, Wellenform, MUTE und ein PITCH-Feinregler (plus oder minus 12 Halbtöne in 1-Cent-Schritten, Shift = 0,2 Cent)."),
-    ("Pitch-Erkennung", "Jedes Sample wird analysiert. Claps, Hats und Rauschen werden als ohne Tonhöhe erkannt."),
+    ("Grundton", "Zuerst zählt die Tonart im Dateinamen (Chord_Hit_Dm, Kick_F), sonst wird der Klang analysiert. Claps, Hats und Rauschen werden als ohne Tonhöhe erkannt."),
     ("Root-Note", "Die Note unter der Wellenform anklicken für das Root-Menü, doppelklicken zum Eintippen (F#2, Eb1)."),
     ("Prev / Next", "Blättert durch die Library für den gewählten Slot."),
   ]),
@@ -105,8 +111,9 @@ CONTENT = {
     ("CUT LOW / HIGH", "Hochpass und Tiefpass."),
     ("VELSENS", "Wie stark die Anschlagstärke den Pegel verändert."),
   ]),
-  ("#1fb3c8", "XY MIX UND KEY SYNC", [
+  ("#1fb3c8", "XY MIX, KEY LOCK UND KEY SYNC", [
     ("XY Mix", "Mischt vier Slots mit einem Punkt, gleiche Leistung. Ecke = ein Slot, Mitte = alle vier gleich."),
+    ("KEY LOCK", "Tonart im Header wählen, und jeder tonale Slot wird darauf gestimmt (nächste Oktave). Samples wechseln, während der Track läuft, und der Layer bleibt in der Tonart. Slots ohne Tonhöhe bleiben unverändert. Hat Vorrang vor Key Sync, im Chromatic-Modus aus."),
     ("Key Sync", "Der Lead-Slot bestimmt die Note. Nearest: gleiche Note in der nächsten Oktave (erhält den Charakter jedes Samples). Exact: genau dieselbe Note."),
     ("Chromatic", "Spielt alle Slots über die Tastatur (C3 = Originaltonhöhe), polyphon."),
   ]),
@@ -120,11 +127,16 @@ CONTENT = {
   ]),
   ("#ff7a2f", "LIBRARY", [
     ("Ordner hinzufügen", "Ordner hineinziehen. Alle One-Shots werden indexiert, die Dateien bleiben wo sie sind."),
+    ("Analyse", "Jeder One-Shot bekommt beim Scannen eine Kategorie (Kick, Snare, Clap, Hat, Perc, Bass, Tonal, Vox, FX) und einen Grundton. Jede Zeile zeigt beides."),
+    ("Filter pro Slot", "Die Kategorie-Chips filtern die Liste. Der Filter wird pro Slot gespeichert: A auf Kick, B auf Clap, C auf Tonal. Prev / Next im Slot bleibt in seiner Kategorie."),
     ("Benutzen", "Klick = anhören. Sample auf einen Slot ziehen = laden. Doppelklick = in den gewählten Slot laden."),
+    ("PREVIEW", "An: Ein Klick spielt das Sample. Während die DAW läuft, lädt ein Klick das Sample in den gewählten Slot, ohne es abzuspielen, und dein Pattern spielt es im Takt."),
+    ("Rescan", "Scannt alle Ordner neu: neue Dateien kommen dazu, fehlende fallen weg, alles wird neu analysiert. Rechtsklick auf einen Ordner: nur diesen neu scannen oder entfernen."),
     ("Import", "Übernimmt beim ersten Start den Index von One Shooter."),
   ]),
  ],
  "recipes": [
+   ("Stabs in Tonart", "KEY LOCK auf die Tonart des Tracks. Slot C auf Tonal filtern und mit den Pfeilen durch die Stabs klicken, während der Loop läuft."),
    ("Geschichtete Kick", "A Kick, B Sub-Sinus, C kurzer Click. Key Sync an, Nearest. XY Mix zwischen A und B. Clipper 25 % mit Auto Gain."),
    ("Snare-Stack", "A Snare, B Clap, C Noise-Tail. XY Mix nahe der Mitte. Reverb klein, MIX 15 %."),
    ("Morphender Hit", "Vier verschiedene Hits, XY Mix über einen Takt automatisieren: ein Hit, der sich verändert."),

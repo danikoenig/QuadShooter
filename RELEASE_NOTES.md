@@ -1,5 +1,14 @@
 Free 4-slot one-shot layering sampler for macOS (Apple Silicon), VST3, CLAP and Audio Unit. By Dani Koenig.
 
+### New in v1.0.0
+- **Automatic analysis**: every one-shot in the library gets a category (Kick, Snare, Clap, Hat, Perc, Bass, Tonal, Vox, FX) and a root note while scanning. The key in the file name is used first (e.g. `Chord_Hit_Dm`, `Kick_F`), otherwise the sound is analysed
+- **Root from file name** also when you load a sample into a slot (shown as "name" under the waveform)
+- **Key Lock**: choose a key in the header and every tonal slot plays in that key. Swap samples during playback and the layer stays in key. Overrides Key Sync
+- **Category filter per slot**: chips above the library, remembered per slot (A on Kick, B on Clap, C on Tonal). Prev / Next in a slot stays in its category
+- **Preview switch**: while the DAW is playing, a click in the library swaps the sample in the selected slot without playing it
+- **Rescan**: rescans all folders (new files added, missing files removed). Right-click a folder to rescan or remove it
+- Folders you scanned before are analysed automatically in the background on first start, nothing to delete
+
 ### New in v0.4.4
 - **Frame**: the window now has the same 4 px orange frame as Gain, Dub Delay and Remember, so all plugins share one look
 

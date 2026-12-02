@@ -35,6 +35,7 @@ private:
     void setLibraryVisible (bool show);
     void updateSlotInfo();
     void updateLeadButtons();
+    bool lastLocked = false;
     void moveFx (int module, int delta);
     void layoutModules (juce::Rectangle<int> row);
 
@@ -57,10 +58,10 @@ private:
     // Header
     juce::ToggleButton libraryButton, chromaticButton, keySyncButton { "KEY SYNC" };
     juce::TextButton leadButtons[numSlots];
-    juce::ComboBox syncModeBox;
+    juce::ComboBox syncModeBox, keyLockBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> chromaticAtt, keySyncAtt;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> syncModeAtt;
-    juce::Rectangle<int> logoArea, leadLabel;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> syncModeAtt, keyLockAtt;
+    juce::Rectangle<int> logoArea, leadLabel, lockLabel;
 
     // Module
     Knob kAttack, kAmpDecay, kRelease;

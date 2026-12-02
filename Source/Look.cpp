@@ -94,6 +94,21 @@ void QuadLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, 
 {
     auto r = b.getLocalBounds().toFloat().reduced (0.5f);
     const bool primary = (bool) b.getProperties().getWithDefault ("primary", false);
+    if ((bool) b.getProperties().getWithDefault ("chip", false))
+    {
+        // Kategorie-Chip: an = in Slot-Farbe gefuellt
+        const auto col = juce::Colour::fromString (b.getProperties().getWithDefault ("chipColour", accent.toString()).toString());
+        const bool on = b.getToggleState();
+        g.setColour (on ? col : (highlighted ? cardBorder : inset));
+        g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
+        if (! on)
+        {
+            g.setColour (cardBorder.brighter (0.15f));
+            g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 1.0f);
+        }
+        juce::ignoreUnused (down);
+        return;
+    }
     if (b.getProperties().contains ("fill"))
     {
         // Farbiger Schalter (Lead A..D, Mute): an = gefuellt, aus = Rahmen
@@ -277,6 +292,13 @@ void Meter::paint (juce::Graphics& g)
 void QuadLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool)
 {
     juce::Colour c = text;
+    if ((bool) b.getProperties().getWithDefault ("chip", false))
+    {
+        g.setColour (b.getToggleState() ? bgBottom : textDim);
+        g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
+        g.drawText (b.getButtonText(), b.getLocalBounds(), juce::Justification::centred);
+        return;
+    }
     if (b.getProperties().contains ("fill"))
         c = b.getToggleState() ? bgBottom : juce::Colour::fromString (b.getProperties()["fill"].toString());
     else if ((bool) b.getProperties().getWithDefault ("primary", false))

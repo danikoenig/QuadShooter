@@ -214,9 +214,10 @@ void SlotView::paint (juce::Graphics& g)
 
     // Ton-Pill
     auto np = notePill.toFloat();
-    const bool keySync = processor.apvts.getRawParameterValue (ParamIDs::keySync)->load() > 0.5f;
+    const bool keyLock = processor.isKeyLockActive();
+    const bool keySync = keyLock || processor.apvts.getRawParameterValue (ParamIDs::keySync)->load() > 0.5f;
     const int lead = (int) std::round (processor.apvts.getRawParameterValue (ParamIDs::lead)->load());
-    const bool isLead = keySync && lead == index;
+    const bool isLead = ! keyLock && keySync && lead == index;
     const float root = processor.getEffectiveRoot (index);
     const bool tonal = root > noPitch + 1.0f;
 
@@ -240,11 +241,13 @@ void SlotView::paint (juce::Graphics& g)
     if (isLead)                                { right = "LEAD"; rightCol = colour; }
     else if (keySync && std::abs (lastSync) > 0.004f)
     {
-        right = juce::String::fromUTF8 ("\xe2\x86\x92 ") + (lastSync > 0 ? "+" : "") + juce::String (lastSync, 2) + " st";
+        const bool whole = std::abs (lastSync - std::round (lastSync)) < 0.01f;
+        right = juce::String::fromUTF8 ("\xe2\x86\x92 ") + (lastSync > 0 ? "+" : "")
+              + (whole ? juce::String ((int) std::round (lastSync)) : juce::String (lastSync, 2)) + " st";
         rightCol = text;
     }
     else if (ov != rootAuto && ! peaks.isEmpty()) right = "manual";
-    else if (! peaks.isEmpty() && tonal)      right = "auto";
+    else if (! peaks.isEmpty() && tonal)      right = processor.isRootFromName (index) ? "name" : "auto";
     else if (! peaks.isEmpty())               right = "set root";
 
     if (! peaks.isEmpty())
@@ -343,7 +346,8 @@ void SlotView::showRootMenu()
 
     juce::PopupMenu m;
     m.addSectionHeader ("Root note of slot " + slotLetter (index));
-    m.addItem (1, det.tonal ? "Auto (detected " + PitchDetector::noteName ((int) std::round (det.midi)) + ")"
+    m.addItem (1, det.tonal ? (processor.isRootFromName (index) ? "Auto (from file name " : "Auto (detected ")
+                                  + PitchDetector::noteName ((int) std::round (det.midi)) + ")"
                             : juce::String ("Auto (no pitch detected)"), true, ov == rootAuto);
     m.addItem (2, "Not tonal (never pitch to the lead)", true, ov == rootNone);
     m.addItem (3, "Type root note...  (or double-click)");
@@ -515,7 +519,8 @@ void SlotView::refresh()
     if (std::abs (root - lastRoot) > 0.001f) { lastRoot = root; dirty = true; }
 
     const bool active = processor.activeSlot.load() == index;
-    const bool lead = processor.apvts.getRawParameterValue (ParamIDs::keySync)->load() > 0.5f
+    const bool lead = ! processor.isKeyLockActive()
+                      && processor.apvts.getRawParameterValue (ParamIDs::keySync)->load() > 0.5f
                       && (int) std::round (processor.apvts.getRawParameterValue (ParamIDs::lead)->load()) == index;
     const bool muted = processor.apvts.getRawParameterValue (ParamIDs::mute (index))->load() > 0.5f;
     if (active != wasActive || lead != wasLead || muted != wasMuted)

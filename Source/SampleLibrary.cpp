@@ -1,17 +1,22 @@
 #include "SampleLibrary.h"
 #include <cmath>
+#include <set>
 
 namespace
 {
     constexpr double maxOneShotSeconds = 3.0;
     constexpr double minOneShotSeconds = 0.02;
     const char* audioWildcard = "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg;*.m4a;*.caf";
+    constexpr int indexVersion = 2;
 }
 
 SampleLibrary::SampleLibrary() : juce::Thread ("Quad Shooter Library Scan")
 {
     formatManager.registerBasicFormats();
     load();
+    // Eintraege aus aelteren Versionen (ohne Grundton/Kategorie) im Hintergrund nachanalysieren
+    if (analysePending.load() > 0)
+        startWorker();
 }
 
 SampleLibrary::~SampleLibrary()
@@ -43,9 +48,9 @@ void SampleLibrary::load()
         return;
 
     auto json = juce::JSON::parse (f);
+    const juce::ScopedLock sl (lock);
     if (auto* arr = json.getProperty ("entries", {}).getArray())
     {
-        const juce::ScopedLock sl (lock);
         for (auto& v : *arr)
         {
             Entry e;
@@ -53,15 +58,42 @@ void SampleLibrary::load()
             e.name = e.file.getFileNameWithoutExtension();
             e.folder = v.getProperty ("folder", {}).toString();
             e.seconds = (double) v.getProperty ("seconds", 0.0);
+            e.analysed = (bool) v.getProperty ("an", false);
+            if (e.analysed)
+            {
+                e.root = (float) (double) v.getProperty ("root", (double) SampleAnalysis::noRoot);
+                e.rootFromName = (bool) v.getProperty ("rn", false);
+                e.category = v.getProperty ("cat", {}).toString();
+            }
             if (e.file.getFullPathName().isNotEmpty())
                 entries.push_back (e);
         }
     }
+
+    if (auto* r = json.getProperty ("roots", {}).getArray())
+        for (auto& v : *r)
+            roots.addIfNotAlreadyThere (juce::File (v.toString()));
+
+    // Aeltere Indexe ohne Ordnerliste: Wurzelordner aus Dateipfad und relativem Ordner ableiten
+    for (auto& e : entries)
+    {
+        const int depth = juce::StringArray::fromTokens (e.folder, "/", "").size();
+        auto dir = e.file.getParentDirectory();
+        for (int i = 1; i < depth; ++i)
+            dir = dir.getParentDirectory();
+        if (depth > 0)
+            roots.addIfNotAlreadyThere (dir);
+    }
+
+    int missing = 0;
+    for (auto& e : entries)
+        if (! e.analysed) ++missing;
+    analysePending = missing;
 }
 
 void SampleLibrary::save() const
 {
-    juce::Array<juce::var> arr;
+    juce::Array<juce::var> arr, rootArr;
     {
         const juce::ScopedLock sl (lock);
         for (auto& e : entries)
@@ -70,12 +102,22 @@ void SampleLibrary::save() const
             o->setProperty ("path", e.file.getFullPathName());
             o->setProperty ("folder", e.folder);
             o->setProperty ("seconds", e.seconds);
+            if (e.analysed)
+            {
+                o->setProperty ("an", true);
+                o->setProperty ("root", (double) e.root);
+                o->setProperty ("rn", e.rootFromName);
+                o->setProperty ("cat", e.category);
+            }
             arr.add (juce::var (o));
         }
+        for (auto& r : roots)
+            rootArr.add (r.getFullPathName());
     }
 
     auto* root = new juce::DynamicObject();
-    root->setProperty ("version", 1);
+    root->setProperty ("version", indexVersion);
+    root->setProperty ("roots", rootArr);
     root->setProperty ("entries", arr);
 
     auto f = indexFile();
@@ -83,26 +125,88 @@ void SampleLibrary::save() const
     f.replaceWithText (juce::JSON::toString (juce::var (root), false));
 }
 
+void SampleLibrary::startWorker()
+{
+    bool needsStart = false;
+    {
+        const juce::ScopedLock sl (lock);
+        needsStart = ! scannerBusy;
+        scannerBusy = true;
+    }
+    if (needsStart)
+    {
+        stopThread (4000);   // falls der alte Thread gerade endet
+        startThread (juce::Thread::Priority::low);
+    }
+    sendChangeMessage();
+}
+
 void SampleLibrary::addFolder (const juce::File& folder)
 {
     if (! folder.isDirectory())
         return;
-
-    bool needsStart = false;
     {
         const juce::ScopedLock sl (lock);
         pendingFolders.addIfNotAlreadyThere (folder);
-        needsStart = ! scannerBusy;
-        scannerBusy = true;
+        roots.addIfNotAlreadyThere (folder);
+        if (! scannerBusy) { filesChecked = 0; oneShotsFound = 0; }
     }
+    startWorker();
+}
 
-    if (needsStart)
+juce::File SampleLibrary::rootForName (const juce::String& rootName) const
+{
+    const juce::ScopedLock sl (lock);
+    for (auto& r : roots)
+        if (r.getFileName() == rootName)
+            return r;
+    return {};
+}
+
+void SampleLibrary::rescanAll()
+{
+    juce::Array<juce::File> all;
     {
-        stopThread (4000);   // falls der alte Thread gerade endet
-        filesChecked = 0;
-        oneShotsFound = 0;
-        startThread (juce::Thread::Priority::low);
+        const juce::ScopedLock sl (lock);
+        all = roots;
+        // Analyse neu erzwingen
+        for (auto& e : entries) e.analysed = false;
     }
+    for (auto& r : all)
+    {
+        if (r.isDirectory())
+            addFolder (r);
+        else
+            removeFolder (r.getFileName());   // Ordner gibt es nicht mehr
+    }
+}
+
+void SampleLibrary::rescanFolder (const juce::String& rootName)
+{
+    const auto r = rootForName (rootName);
+    if (r.isDirectory())
+    {
+        {
+            const juce::ScopedLock sl (lock);
+            for (auto& e : entries)
+                if (e.folder.upToFirstOccurrenceOf ("/", false, false) == rootName)
+                    e.analysed = false;
+        }
+        addFolder (r);
+    }
+}
+
+void SampleLibrary::removeFolder (const juce::String& rootName)
+{
+    {
+        const juce::ScopedLock sl (lock);
+        entries.erase (std::remove_if (entries.begin(), entries.end(), [&] (const Entry& e)
+                       { return e.folder.upToFirstOccurrenceOf ("/", false, false) == rootName; }), entries.end());
+        for (int i = roots.size(); --i >= 0;)
+            if (roots[i].getFileName() == rootName)
+                roots.remove (i);
+    }
+    save();
     sendChangeMessage();
 }
 
@@ -113,9 +217,11 @@ void SampleLibrary::clear()
     {
         const juce::ScopedLock sl (lock);
         entries.clear();
+        roots.clear();
         pendingFolders.clear();
         scannerBusy = false;
     }
+    analysePending = 0;
     save();
     sendChangeMessage();
 }
@@ -136,23 +242,99 @@ void SampleLibrary::run()
 {
     for (;;)
     {
-        juce::File next;
+        // 1) Ordner scannen
+        for (;;)
+        {
+            juce::File next;
+            {
+                const juce::ScopedLock sl (lock);
+                if (threadShouldExit()) { scannerBusy = false; return; }
+                if (pendingFolders.isEmpty()) { currentFolder = {}; break; }
+                next = pendingFolders.removeAndReturn (0);
+                currentFolder = next.getFileName();
+            }
+            scanFolder (next);
+            save();
+            sendChangeMessage();
+        }
+
+        // 2) Eintraege ohne Analyse nachholen (z. B. aus aelteren Versionen)
+        analyseMissing();
+
         {
             const juce::ScopedLock sl (lock);
-            if (pendingFolders.isEmpty() || threadShouldExit())
+            if (threadShouldExit() || pendingFolders.isEmpty())
             {
-                currentFolder = {};
                 scannerBusy = false;
                 break;
             }
-            next = pendingFolders.removeAndReturn (0);
-            currentFolder = next.getFileName();
         }
-        scanFolder (next);
-        save();
-        sendChangeMessage();
     }
     sendChangeMessage();
+}
+
+bool SampleLibrary::analyseEntry (Entry& e)
+{
+    std::unique_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (e.file));
+    if (reader == nullptr || reader->lengthInSamples <= 0)
+        return false;
+    const int n = (int) juce::jmin (reader->lengthInSamples, (juce::int64) (reader->sampleRate * maxOneShotSeconds + 1));
+    const int ch = (int) juce::jlimit (1u, 2u, reader->numChannels);
+    juce::AudioBuffer<float> buf (ch, n);
+    if (! reader->read (&buf, 0, n, 0, true, ch > 1))
+        return false;
+    const auto r = SampleAnalysis::analyse (buf, reader->sampleRate, e.name);
+    e.root = r.rootMidi;
+    e.rootFromName = r.rootFromName;
+    e.category = r.category;
+    e.analysed = true;
+    return true;
+}
+
+void SampleLibrary::analyseMissing()
+{
+    // Liste der noch nicht analysierten Dateien
+    std::vector<juce::File> todo;
+    {
+        const juce::ScopedLock sl (lock);
+        for (auto& e : entries)
+            if (! e.analysed) todo.push_back (e.file);
+        currentFolder = {};
+    }
+    analysePending = (int) todo.size();
+    int sinceSave = 0;
+
+    for (auto& f : todo)
+    {
+        if (threadShouldExit())
+            return;
+        Entry tmp;
+        {
+            const juce::ScopedLock sl (lock);
+            auto it = std::find_if (entries.begin(), entries.end(), [&] (const Entry& e) { return e.file == f; });
+            if (it == entries.end()) { --analysePending; continue; }
+            tmp = *it;
+        }
+        const bool ok = analyseEntry (tmp);   // ohne Lock (Datei lesen)
+        {
+            const juce::ScopedLock sl (lock);
+            auto it = std::find_if (entries.begin(), entries.end(), [&] (const Entry& e) { return e.file == f; });
+            if (it != entries.end())
+            {
+                if (ok) *it = tmp;
+                else    it->analysed = true;   // nicht lesbar: nicht endlos neu versuchen
+            }
+        }
+        --analysePending;
+        if (++sinceSave >= 40)
+        {
+            sinceSave = 0;
+            save();
+            sendChangeMessage();
+        }
+    }
+    analysePending = 0;
+    save();
 }
 
 void SampleLibrary::scanFolder (const juce::File& root)
@@ -178,8 +360,14 @@ void SampleLibrary::scanFolder (const juce::File& root)
         double secs = 0.0;
         if (isOneShot (*reader, file.getFileName(), secs))
         {
-            found.push_back ({ file, file.getFileNameWithoutExtension(),
-                                file.getParentDirectory().getRelativePathFrom (root.getParentDirectory()).replace ("\\", "/"), secs });
+            Entry e;
+            e.file = file;
+            e.name = file.getFileNameWithoutExtension();
+            e.folder = file.getParentDirectory().getRelativePathFrom (root.getParentDirectory()).replace ("\\", "/");
+            e.seconds = secs;
+            reader.reset();
+            analyseEntry (e);   // Grundton + Kategorie direkt beim Scannen
+            found.push_back (e);
             ++oneShotsFound;
         }
 
@@ -190,8 +378,15 @@ void SampleLibrary::scanFolder (const juce::File& root)
         }
     }
 
-    // In den Index uebernehmen (Duplikate ersetzen), sortiert nach Ordner/Name
+    // In den Index uebernehmen: Eintraege dieses Ordners ersetzen (verschwundene Dateien fliegen raus)
     const juce::ScopedLock sl (lock);
+    const auto rootName = root.getFileName();
+    std::set<juce::String> foundPaths;
+    for (auto& f : found) foundPaths.insert (f.file.getFullPathName());
+    entries.erase (std::remove_if (entries.begin(), entries.end(), [&] (const Entry& e)
+                   {
+                       return e.file.isAChildOf (root) && foundPaths.count (e.file.getFullPathName()) == 0;
+                   }), entries.end());
     for (auto& f : found)
     {
         auto it = std::find_if (entries.begin(), entries.end(), [&] (const Entry& e) { return e.file == f.file; });
@@ -203,6 +398,7 @@ void SampleLibrary::scanFolder (const juce::File& root)
         const int c = a.folder.compareIgnoreCase (b.folder);
         return c != 0 ? c < 0 : a.file.getFullPathName().compareNatural (b.file.getFullPathName()) < 0;
     });
+    juce::ignoreUnused (rootName);
 }
 
 bool SampleLibrary::isOneShot (juce::AudioFormatReader& reader, const juce::String& fileName, double& secondsOut)
@@ -267,8 +463,8 @@ bool SampleLibrary::isOneShot (juce::AudioFormatReader& reader, const juce::Stri
     if (onset * 0.005 > 0.06)
         return false;
 
-    // Peak kurz nach dem Onset (max. 150 ms)
-    if ((peakIdx - onset) * 0.005 > 0.15)
+    // Peak kurz nach dem Onset (max. 250 ms, Stabs duerfen etwas anschwellen)
+    if ((peakIdx - onset) * 0.005 > 0.25)
         return false;
 
     // Ende deutlich leiser als der Peak
@@ -278,5 +474,5 @@ bool SampleLibrary::isOneShot (juce::AudioFormatReader& reader, const juce::Stri
         tail += rms[(size_t) w];
     tail /= (float) (numWin - tailStart);
 
-    return tail < peak * 0.3f;
+    return tail < peak * 0.45f;
 }

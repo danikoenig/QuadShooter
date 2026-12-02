@@ -12,7 +12,8 @@ By Dani Koenig. Sister plugin of [One Shooter](https://github.com/danikoenig/One
 - **4 sample slots A, B, C, D**, each with its own colour, waveform, Mute and a fine Pitch slider (±12 semitones in 1-cent steps, Shift = 0.2 cent)
 - **Edit row** for the selected slot (like XLN XO): Sample Start/End, Level, Pan, Envelope Hold/Decay, Pitch, Tone, Cut Low/High, VelSens
 - **XY Mix** in the middle: blend the four slots with one dot. Corner = one slot, centre = all four equal (equal power)
-- **Pitch detection** on every sample. Claps, hats and noise are recognised as "no pitch"
+- **Root detection** on every sample: the key in the file name first (e.g. `Chord_Hit_Dm`, `Kick_F`), otherwise the sound is analysed. Claps, hats and noise are recognised as "no pitch"
+- **Key Lock**: choose a key in the header and every tonal slot is tuned to it. Swap samples while your track runs and the layer stays in key
 - **Key Sync**: pick a lead slot, the other tonal slots are pitched to its note
   - *Nearest*: same note in the closest octave (keeps the character of each sample)
   - *Exact*: exactly the same note
@@ -25,6 +26,10 @@ By Dani Koenig. Sister plugin of [One Shooter](https://github.com/danikoenig/One
   - **Clipper** in the style of Knack (soft / hard, 4x oversampling) with **Auto Gain** (loudness matched, so you hear the saturation, not just more level)
 - **Output**: Gain into a **Limiter** (ceiling -1 dB) with GR meter
 - **Library**: drop a folder, all one-shots are indexed (files stay where they are). Click = listen, drag a sample onto a slot = load, double-click = load into the selected slot. Prev / Next per slot. Takes over the One Shooter index on first start.
+  - **Analysis**: every one-shot gets a category (Kick, Snare, Clap, Hat, Perc, Bass, Tonal, Vox, FX) and a root note while scanning
+  - **Category filter per slot** (A on Kick, B on Clap, C on Tonal). Prev / Next in a slot stays in its category
+  - **PREVIEW** switch: while your DAW is playing, a click swaps the sample in the selected slot without playing it
+  - **Rescan** button, right-click a folder to rescan or remove it
 
 ## Install
 

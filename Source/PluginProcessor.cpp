@@ -67,6 +67,7 @@ QuadShooterProcessor::QuadShooterProcessor()
     pX = get (ParamIDs::xyX);              pY = get (ParamIDs::xyY);
     pKeySync = get (ParamIDs::keySync);    pSyncMode = get (ParamIDs::syncMode);
     pLead = get (ParamIDs::lead);          pChromatic = get (ParamIDs::chromatic);
+    pKeyLock = get (ParamIDs::keyLock);
     pAttack = get (ParamIDs::attack);      pRelease = get (ParamIDs::release);
     pAmpDecay = get (ParamIDs::ampDecay);
     pClipOn = get (ParamIDs::clipOn);      pClipHard = get (ParamIDs::clipHard);
@@ -130,6 +131,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout QuadShooterProcessor::create
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { ParamIDs::syncMode, 1 }, "Sync Mode", syncModes, 0));
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { ParamIDs::lead, 1 },     "Lead Slot", slotNames, 0));
     layout.add (std::make_unique<AudioParameterBool>   (ParameterID { ParamIDs::chromatic, 1 }, "Chromatic", false));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { ParamIDs::keyLock, 1 }, "Key Lock",
+                StringArray { "Off", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 0));
 
     addFloat (ParamIDs::attack,  "Attack",  { 0.0f, 200.0f, 0.0f, 0.35f }, 0.0f, ms);
     addFloat (ParamIDs::ampDecay, "Decay",  { 5.0f, 10000.0f, 0.0f, 0.3f }, 10000.0f,
@@ -260,7 +263,18 @@ bool QuadShooterProcessor::loadSample (int slot, const juce::File& file)
         newPeaks.maxs[(size_t) b] = mx;
     }
 
-    const auto pitch = PitchDetector::detect (data->buffer, data->sampleRate);
+    // Grundton: zuerst die Tonart im Dateinamen (z.B. "Chord_Hit_Dm", "Kick_F"), sonst aus dem Klang
+    PitchResult pitch;
+    const int nameRoot = SampleAnalysis::rootFromFileName (file.getFileNameWithoutExtension());
+    const bool fromName = nameRoot >= 0;
+    if (fromName)
+    {
+        pitch.tonal = true;
+        pitch.midi = (float) nameRoot;
+        pitch.confidence = 1.0f;
+    }
+    else
+        pitch = PitchDetector::detect (data->buffer, data->sampleRate);
 
     std::unique_ptr<SampleData> old;
     {
@@ -277,6 +291,7 @@ bool QuadShooterProcessor::loadSample (int slot, const juce::File& file)
         peaks[slot] = std::move (newPeaks);
         files[slot] = file;
         detected[slot] = pitch;
+        rootFromName[slot] = fromName;
     }
     updateEffectiveRoot (slot);
 
@@ -323,6 +338,7 @@ void QuadShooterProcessor::clearSlot (int slot)
         peaks[slot] = {};
         files[slot] = juce::File();
         detected[slot] = {};
+        rootFromName[slot] = false;
     }
     updateEffectiveRoot (slot);
     sendChangeMessage();
@@ -368,8 +384,23 @@ void QuadShooterProcessor::updateEffectiveRoot (int slot)
     effectiveRoot[(size_t) slot] = root;
 }
 
+bool QuadShooterProcessor::isKeyLockActive() const
+{
+    return pKeyLock->load() > 0.5f && pChromatic->load() < 0.5f;
+}
+
 float QuadShooterProcessor::getSyncOffset (int slot) const
 {
+    if (isKeyLockActive())
+    {
+        // Key Lock: jeden tonalen Slot auf die Zieltonart, naechste Oktave
+        const float r = effectiveRoot[(size_t) slot].load();
+        if (r <= noPitch + 1.0f)
+            return 0.0f;
+        float diff = (float) ((int) std::round (pKeyLock->load()) - 1) - std::fmod (r, 12.0f);
+        diff -= 12.0f * std::floor ((diff + 6.0f) / 12.0f);
+        return diff;
+    }
     if (pKeySync->load() < 0.5f)
         return 0.0f;
     const int lead = juce::jlimit (0, numSlots - 1, (int) std::round (pLead->load()));
@@ -774,10 +805,15 @@ void QuadShooterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         }
     }
 
+    bool playing = false;
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
+        {
+            playing = pos->getIsPlaying();
             if (auto bpm = pos->getBpm())
                 hostBpm = juce::jlimit (20.0, 999.0, *bpm);
+        }
+    hostPlaying = playing;
 
     // FX in gewaehlter Reihenfolge
     const int orderIdx = juce::jlimit (0, 5, (int) std::round (pFxOrder->load()));
@@ -957,6 +993,9 @@ void QuadShooterProcessor::getStateInformation (juce::MemoryBlock& destData)
     }
     state.setProperty ("activeSlot", activeSlot.load(), nullptr);
     state.setProperty ("showLibrary", showLibrary, nullptr);
+    state.setProperty ("previewOnClick", previewOnClick, nullptr);
+    for (int s = 0; s < numSlots; ++s)
+        state.setProperty ("cat" + slotNames[s], slotCategory[s], nullptr);
 
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
@@ -972,6 +1011,9 @@ void QuadShooterProcessor::setStateInformation (const void* data, int sizeInByte
         return;
 
     showLibrary = (bool) state.getProperty ("showLibrary", true);
+    previewOnClick = (bool) state.getProperty ("previewOnClick", true);
+    for (int s = 0; s < numSlots; ++s)
+        slotCategory[s] = state.getProperty ("cat" + slotNames[s], {}).toString();
     activeSlot = juce::jlimit (0, numSlots - 1, (int) state.getProperty ("activeSlot", 0));
     apvts.replaceState (state);
 

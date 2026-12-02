@@ -53,8 +53,35 @@ LibraryPanel::LibraryPanel (QuadShooterProcessor& p) : processor (p)
 
     addButton.onClick = [this] { chooseFolder(); };
     clearButton.onClick = [this] { processor.getLibrary().clear(); };
+    rescanButton.onClick = [this] { processor.getLibrary().rescanAll(); };
+    rescanButton.setTooltip ("Rescan all folders: new files are added, missing ones removed, everything analysed again. "
+                             "Right-click a folder to rescan or remove only that folder.");
     addAndMakeVisible (addButton);
+    addAndMakeVisible (rescanButton);
     addAndMakeVisible (clearButton);
+
+    previewButton.getProperties().set ("style", "labelled");
+    previewButton.getProperties().set ("accent", accent.toString());
+    previewButton.setToggleState (processor.previewOnClick, juce::dontSendNotification);
+    previewButton.setTooltip ("On: a click plays the sample. While your DAW is playing, a click loads it into the active slot "
+                              "without playing it, so your pattern plays it in time.");
+    previewButton.onClick = [this] { processor.previewOnClick = previewButton.getToggleState(); };
+    addAndMakeVisible (previewButton);
+
+    juce::StringArray chipNames { "All" };
+    chipNames.addArray (SampleAnalysis::categories());
+    for (auto& n : chipNames)
+    {
+        auto* b = chips.add (new juce::TextButton (n));
+        b->getProperties().set ("chip", true);
+        b->setClickingTogglesState (true);
+        b->setRadioGroupId (4711);
+        b->setTooltip (n == "All" ? juce::String ("Show all one-shots (filter is remembered per slot)")
+                                  : "Show only " + n + " (filter is remembered per slot)");
+        b->onClick = [this, n] { setCategory (n == "All" ? juce::String() : n); };
+        addAndMakeVisible (b);
+    }
+    syncChips();
 
     status.setFont (juce::FontOptions (11.0f));
     status.setColour (juce::Label::textColourId, textDim);
@@ -121,17 +148,43 @@ void LibraryPanel::resized()
     search.setBounds (r.removeFromTop (30));
     r.removeFromTop (8);
 
+    // Kategorie-Chips: 2 Reihen a 5
+    chipArea = r.removeFromTop (48);
+    {
+        auto ca = chipArea;
+        for (int row = 0; row < 2; ++row)
+        {
+            auto line = ca.removeFromTop (22);
+            ca.removeFromTop (4);
+            const int cw = (line.getWidth() - 4 * 4) / 5;
+            for (int k = 0; k < 5; ++k)
+            {
+                const int i = row * 5 + k;
+                if (i < chips.size())
+                    chips[i]->setBounds (line.removeFromLeft (cw));
+                line.removeFromLeft (4);
+            }
+        }
+    }
+    r.removeFromTop (8);
+
     auto crumb = r.removeFromTop (28);
     upButton.setBounds (crumb.removeFromLeft (28));
     crumb.removeFromLeft (6);
     crumbArea = crumb;
     r.removeFromTop (6);
 
-    auto bottom = r.removeFromBottom (54);
-    status.setBounds (bottom.removeFromBottom (20));
+    auto bottom = r.removeFromBottom (58);
+    auto statusRow = bottom.removeFromBottom (24);
+    previewButton.setBounds (statusRow.removeFromRight (84).reduced (0, 1));
+    statusRow.removeFromRight (6);
+    status.setBounds (statusRow);
     bottom.removeFromBottom (4);
-    addButton.setBounds (bottom.removeFromLeft (bottom.getWidth() / 2 - 4));
-    bottom.removeFromLeft (8);
+    const int bw = (bottom.getWidth() - 12) / 3;
+    addButton.setBounds (bottom.removeFromLeft (bw));
+    bottom.removeFromLeft (6);
+    rescanButton.setBounds (bottom.removeFromLeft (bw));
+    bottom.removeFromLeft (6);
     clearButton.setBounds (bottom);
 
     r.removeFromBottom (6);
@@ -185,22 +238,42 @@ void LibraryPanel::paintListBoxItem (int row, juce::Graphics& g, int w, int h, b
         if (processor.getSlotFile (s) == e.file)
         {
             g.setColour (slot (s));
-            g.fillEllipse ((float) (w - 80 - dx), (float) h * 0.5f - 3.0f, 6.0f, 6.0f);
-            dx += 9;
+            g.fillEllipse ((float) (w - 88 + dx), (float) h * 0.5f - 3.0f, 5.0f, 5.0f);
+            dx += 6;
         }
 
     g.setColour (selected || loaded ? text : text.withAlpha (0.85f));
     g.setFont (juce::FontOptions (13.0f, loaded ? juce::Font::bold : juce::Font::plain));
+    const int nameW = w - 176;
     if (search.getText().isNotEmpty())
     {
-        g.drawText (e.name, 12, 4, w - 116, h / 2 - 2, juce::Justification::bottomLeft, true);
+        g.drawText (e.name, 12, 4, nameW, h / 2 - 2, juce::Justification::bottomLeft, true);
         g.setColour (textDim);
         g.setFont (juce::FontOptions (10.5f));
         g.drawText (e.folder, 12, h / 2 + 3, w - 76, h / 2 - 5, juce::Justification::topLeft, true);
     }
     else
     {
-        g.drawText (e.name, 12, 0, w - 116, h, juce::Justification::centredLeft, true);
+        g.drawText (e.name, 12, 0, nameW, h, juce::Justification::centredLeft, true);
+    }
+
+    // Kategorie und Grundton
+    if (e.analysed)
+    {
+        g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+        if (e.category.isNotEmpty())
+        {
+            auto tag = juce::Rectangle<float> ((float) (w - 164), (float) h * 0.5f - 8.0f, 40.0f, 16.0f);
+            g.setColour (inset);
+            g.fillRoundedRectangle (tag, 4.0f);
+            g.setColour (textDim);
+            g.drawText (e.category, tag, juce::Justification::centred);
+        }
+        if (e.hasRoot())
+        {
+            g.setColour (accent2);
+            g.drawText (SampleAnalysis::pitchClassName (e.root), w - 120, 0, 28, h, juce::Justification::centred);
+        }
     }
 
     g.setColour (textDim);
@@ -214,6 +287,7 @@ void LibraryPanel::rebuild()
 {
     items.clear();
     const auto query = search.getText().toLowerCase();
+    const auto cat = category();
 
     if (query.isNotEmpty())
     {
@@ -224,7 +298,7 @@ void LibraryPanel::rebuild()
             bool ok = true;
             for (auto& t : terms)
                 if (t.isNotEmpty() && ! hay.contains (t)) { ok = false; break; }
-            if (ok)
+            if (ok && matches (e, cat))
                 items.push_back ({ Item::sample, e.name, e.folder, 0, e });
         }
     }
@@ -235,7 +309,8 @@ void LibraryPanel::rebuild()
             // Oberste Ebene: nur die importierten Ordner
             std::map<juce::String, int> roots;
             for (auto& e : all)
-                roots[rootOf (e.folder)]++;
+                if (matches (e, cat))
+                    roots[rootOf (e.folder)]++;
             std::vector<std::pair<juce::String, int>> folders (roots.begin(), roots.end());
             std::sort (folders.begin(), folders.end(), [] (const auto& x, const auto& y) { return x.first.compareNatural (y.first) < 0; });
             for (auto& f : folders)
@@ -300,12 +375,18 @@ void LibraryPanel::selectedRowsChanged (int lastRowSelected)
         audition (lastRowSelected);
 }
 
-void LibraryPanel::listBoxItemClicked (int row, const juce::MouseEvent&)
+void LibraryPanel::listBoxItemClicked (int row, const juce::MouseEvent& e)
 {
     if (row < 0 || row >= (int) items.size())
         return;
     const auto type = items[(size_t) row].type;
     const auto path = items[(size_t) row].path;
+    if (e.mods.isPopupMenu())
+    {
+        if (type == Item::folder)
+            showFolderMenu (path);
+        return;
+    }
     if (type == Item::up)            goUp();
     else if (type == Item::folder)   openFolder (path);
     else if (row == lastAuditioned)  audition (row);   // nochmal abspielen
@@ -360,6 +441,7 @@ juce::File LibraryPanel::loadedFile() const
 
 void LibraryPanel::activeSlotChanged()
 {
+    syncChips();
     revealLoaded();
     rebuild();
 }
@@ -374,7 +456,8 @@ bool LibraryPanel::loadAndPlay (int slotIndex, const juce::File& file)
             return false;
         }
     }
-    processor.triggerPreview (slotIndex);
+    if (processor.canPreview())
+        processor.triggerPreview (slotIndex);
     return true;
 }
 
@@ -384,6 +467,21 @@ void LibraryPanel::audition (int row)
     if (row < 0 || row >= (int) items.size() || items[(size_t) row].type != Item::sample)
         return;
     const auto file = items[(size_t) row].entry.file;
+    if (processor.isHostPlaying())
+    {
+        // DAW laeuft: nur ins aktive Slot wechseln, das Pattern spielt es im Takt
+        if (loadAndPlay (active(), file))
+        {
+            lastAuditioned = row;
+            list.repaint();
+        }
+        return;
+    }
+    if (! processor.previewOnClick)
+    {
+        lastAuditioned = row;
+        return;
+    }
     if (! file.existsAsFile() || ! processor.previewFile (file))
     {
         status.setText ("File not found: " + file.getFileName(), juce::dontSendNotification);
@@ -397,7 +495,7 @@ std::vector<SampleLibrary::Entry> LibraryPanel::siblingsOf (const juce::String& 
 {
     std::vector<SampleLibrary::Entry> result;
     for (auto& e : all)
-        if (rootOf (e.folder) == root)
+        if (rootOf (e.folder) == root && matches (e, category()))
             result.push_back (e);
     std::sort (result.begin(), result.end(), [] (const auto& a, const auto& b)
     {
@@ -441,8 +539,12 @@ void LibraryPanel::step (int slotIndex, int delta)
     if (inIndex)
     {
         // Alle One-Shots im selben importierten Ordner (flach)
-        for (auto& e : siblingsOf (rootOf (folder)))
-            siblings.push_back (e.file);
+        const auto cat = processor.slotCategory[slotIndex];
+        for (auto& e : all)
+            if (rootOf (e.folder) == rootOf (folder) && (matches (e, cat) || e.file == loaded))
+                siblings.push_back (e.file);
+        std::sort (siblings.begin(), siblings.end(), [] (const auto& a, const auto& b)
+                   { return a.getFileNameWithoutExtension().compareNatural (b.getFileNameWithoutExtension()) < 0; });
     }
     else
     {
@@ -488,10 +590,30 @@ void LibraryPanel::chooseFolder()
 void LibraryPanel::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     auto entries = processor.getLibrary().getEntries();
-    if (entries.size() != all.size())
+    if (entries.size() != all.size() || category().isNotEmpty())
     {
         all = std::move (entries);
+        const int sel = list.getSelectedRow();
         rebuild();
+        if (sel >= 0 && list.getSelectedRow() < 0 && sel < (int) items.size())
+        {
+            suppressAudition = true;
+            list.selectRow (sel);
+            suppressAudition = false;
+        }
+    }
+    else
+    {
+        // Gleiche Eintraege, neue Analyse: Zeilen aktualisieren ohne Auswahl zu verlieren
+        all = std::move (entries);
+        std::map<juce::String, const SampleLibrary::Entry*> byPath;
+        for (auto& e : all)
+            byPath[e.file.getFullPathName()] = &e;
+        for (auto& it : items)
+            if (it.type == Item::sample)
+                if (auto f = byPath.find (it.entry.file.getFullPathName()); f != byPath.end())
+                    it.entry = *f->second;
+        list.repaint();
     }
     refreshStatus();
 }
@@ -499,11 +621,55 @@ void LibraryPanel::changeListenerCallback (juce::ChangeBroadcaster*)
 void LibraryPanel::refreshStatus()
 {
     auto& lib = processor.getLibrary();
-    if (lib.isScanning())
+    if (lib.isScanning() && lib.getCurrentFolderName().isEmpty() && lib.getAnalysePending() > 0)
+        status.setText ("Analysing ... " + juce::String (lib.getAnalysePending()) + " left", juce::dontSendNotification);
+    else if (lib.isScanning())
         status.setText ("Scanning " + lib.getCurrentFolderName() + " ... " + juce::String (lib.getFilesChecked())
                             + " files, " + juce::String (lib.getOneShotsFound()) + " one-shots",
                         juce::dontSendNotification);
     else
-        status.setText (all.empty() ? juce::String ("No index yet") : juce::String ("Click = listen, drag onto a slot = load"),
+        status.setText (all.empty() ? juce::String ("No index yet") : juce::String (processor.isHostPlaying() ? "DAW playing: click = swap sample" : "Click = listen, drag onto a slot = load"),
                         juce::dontSendNotification);
+}
+
+//==============================================================================
+juce::String LibraryPanel::category() const
+{
+    return processor.slotCategory[active()];
+}
+
+void LibraryPanel::setCategory (const juce::String& c)
+{
+    processor.slotCategory[active()] = c;
+    syncChips();
+    rebuild();
+}
+
+void LibraryPanel::syncChips()
+{
+    const auto cat = category();
+    for (auto* b : chips)
+    {
+        b->getProperties().set ("chipColour", slot (active()).toString());
+        b->setColour (juce::TextButton::textColourOnId, bgBottom);
+        b->setColour (juce::TextButton::textColourOffId, textDim);
+        b->repaint();
+    }
+    for (auto* b : chips)
+        b->setToggleState ((cat.isEmpty() && b->getButtonText() == "All") || b->getButtonText() == cat,
+                           juce::dontSendNotification);
+}
+
+void LibraryPanel::showFolderMenu (const juce::String& rootName)
+{
+    juce::PopupMenu m;
+    m.addSectionHeader (rootName);
+    m.addItem (1, "Rescan folder");
+    m.addItem (2, "Remove from library");
+    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(),
+                     [this, rootName] (int r)
+                     {
+                         if (r == 1)      processor.getLibrary().rescanFolder (rootName);
+                         else if (r == 2) processor.getLibrary().removeFolder (rootName);
+                     });
 }

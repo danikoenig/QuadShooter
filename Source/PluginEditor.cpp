@@ -75,6 +75,12 @@ QuadShooterEditor::QuadShooterEditor (QuadShooterProcessor& p)
     addAndMakeVisible (syncModeBox);
     syncModeAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (processor.apvts, ParamIDs::syncMode, syncModeBox);
 
+    keyLockBox.addItemList ({ "Off", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 1);
+    keyLockBox.setTooltip ("Key Lock: tunes every pitched slot to this key (nearest octave). Swap samples while the track runs "
+                           "and they stay in key. Samples without a root are not changed. Overrides Key Sync, off in chromatic mode.");
+    addAndMakeVisible (keyLockBox);
+    keyLockAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (processor.apvts, ParamIDs::keyLock, keyLockBox);
+
     // Module
     mAmp    = { "AMP",        env,       {} };
     mDelay  = { "DELAY",      delayCol,  {} };
@@ -210,6 +216,8 @@ void QuadShooterEditor::paint (juce::Graphics& g)
     g.setColour (textDim);
     g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
     g.drawText ("LEAD", leadLabel, juce::Justification::centredRight);
+    g.setColour (processor.isKeyLockActive() ? accent : textDim);
+    g.drawText ("KEY LOCK", lockLabel, juce::Justification::centredRight);
 
     for (auto* m : { &mAmp, &mDelay, &mReverb, &mClip, &mOut })
     {
@@ -255,6 +263,10 @@ void QuadShooterEditor::resized()
     leadLabel = header.removeFromRight (40);
     header.removeFromRight (8);
     keySyncButton.setBounds (header.removeFromRight (96).reduced (0, 6));
+    header.removeFromRight (18);
+    keyLockBox.setBounds (header.removeFromRight (70).reduced (0, 6));
+    header.removeFromRight (6);
+    lockLabel = header.removeFromRight (60);
 
     r.removeFromTop (gap);
 
@@ -424,7 +436,10 @@ void QuadShooterEditor::updateSlotInfo()
 void QuadShooterEditor::updateLeadButtons()
 {
     const int lead = (int) std::round (processor.apvts.getRawParameterValue (ParamIDs::lead)->load());
-    const bool sync = processor.apvts.getRawParameterValue (ParamIDs::keySync)->load() > 0.5f;
+    const bool locked = processor.isKeyLockActive();
+    const bool sync = ! locked && processor.apvts.getRawParameterValue (ParamIDs::keySync)->load() > 0.5f;
+    keySyncButton.setAlpha (locked ? 0.45f : 1.0f);
+    if (locked != lastLocked) { lastLocked = locked; repaint (lockLabel); }
     for (int s = 0; s < numSlots; ++s)
     {
         leadButtons[s].setToggleState (s == lead, juce::dontSendNotification);

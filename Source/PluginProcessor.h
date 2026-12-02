@@ -9,6 +9,7 @@
 #include <vector>
 #include "SampleLibrary.h"
 #include "PitchDetector.h"
+#include "SampleAnalysis.h"
 
 inline constexpr int numSlots = 4;
 
@@ -37,6 +38,8 @@ namespace ParamIDs
     inline constexpr const char* syncMode   = "syncMode";
     inline constexpr const char* lead       = "lead";
     inline constexpr const char* chromatic  = "chromatic";
+    // Key Lock: alle tonalen Slots auf eine Tonart (0 = aus, 1..12 = C..B)
+    inline constexpr const char* keyLock    = "keyLock";
     // Amp (global; Hold/Decay sind pro Slot)
     inline constexpr const char* attack     = "attack";
     inline constexpr const char* ampDecay   = "ampDecay";
@@ -170,6 +173,15 @@ public:
     float getEffectiveRoot (int slot) const   { return effectiveRoot[(size_t) slot].load(); }
     // Halbtoene, um die Key Sync den Slot verschiebt (0 wenn aus / nicht tonal / Lead)
     float getSyncOffset (int slot) const;
+    bool  isKeyLockActive() const;                                     // Key Lock an und nicht chromatisch
+    bool  isRootFromName (int slot) const     { const juce::ScopedLock sl (infoLock); return rootFromName[slot]; }
+
+    // Library: Vorhoeren nur bei gestoppter DAW, sonst wechselt ein Klick nur das Sample
+    bool previewOnClick = true;
+    bool isHostPlaying() const                { return hostPlaying.load(); }
+    bool canPreview() const                   { return previewOnClick && ! hostPlaying.load(); }
+    // Kategorie-Filter pro Slot ("" = alle)
+    juce::String slotCategory[numSlots];
 
     // Fuer den Editor
     float getPlayPosition (int slot) const    { return playPos[(size_t) slot].load(); }
@@ -254,6 +266,7 @@ private:
     float limGain = 1.0f;
     std::atomic<float> limitReductionDb { 0.0f };
     std::atomic<double> hostBpm { 120.0 };
+    std::atomic<bool> hostPlaying { false };
 
     juce::AudioFormatManager formatManager;
 
@@ -265,6 +278,7 @@ private:
     WaveformPeaks peaks[numSlots];
     juce::File files[numSlots];
     PitchResult detected[numSlots];
+    bool rootFromName[numSlots] {};
 
     std::array<std::atomic<int>, numSlots>   rootOverride;
     std::array<std::atomic<float>, numSlots> effectiveRoot;
@@ -308,7 +322,7 @@ private:
                        *pClipHard = nullptr, *pClipDrive = nullptr, *pGain = nullptr,
                        *pDlyOn = nullptr, *pDlyPing = nullptr, *pDlySync = nullptr, *pDlyNote = nullptr, *pDlyMs = nullptr,
                        *pDlyFb = nullptr, *pDlyMix = nullptr, *pRevOn = nullptr, *pRevSize = nullptr, *pRevDamp = nullptr,
-                       *pRevMix = nullptr, *pFxOrder = nullptr, *pLimiter = nullptr, *pClipAuto = nullptr;
+                       *pRevMix = nullptr, *pKeyLock = nullptr, *pFxOrder = nullptr, *pLimiter = nullptr, *pClipAuto = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (QuadShooterProcessor)
 };

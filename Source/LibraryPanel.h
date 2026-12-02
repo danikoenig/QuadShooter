@@ -38,7 +38,7 @@ private:
     int  getNumRows() override { return (int) items.size(); }
     void paintListBoxItem (int row, juce::Graphics&, int w, int h, bool selected) override;
     void selectedRowsChanged (int lastRowSelected) override;
-    void listBoxItemClicked (int row, const juce::MouseEvent&) override;
+    void listBoxItemClicked (int row, const juce::MouseEvent& e) override;
     void returnKeyPressed (int row) override;
     void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
     juce::var getDragSourceDescription (const juce::SparseSet<int>& rows) override;
@@ -63,7 +63,16 @@ private:
 
     juce::TextEditor search;
     juce::ListBox list { "Library", this };
-    juce::TextButton addButton { "+ Folder" }, clearButton { "Clear" }, upButton { "<" };
+    juce::TextButton addButton { "+ Folder" }, rescanButton { "Rescan" }, clearButton { "Clear" }, upButton { "<" };
+    juce::ToggleButton previewButton { "PREVIEW" };
+    juce::OwnedArray<juce::TextButton> chips;
+    juce::Rectangle<int> chipArea;
+    juce::String category() const;                       // Filter des aktiven Slots ("" = alle)
+    void setCategory (const juce::String& c);
+    void syncChips();
+    bool matches (const SampleLibrary::Entry& e, const juce::String& cat) const
+    { return cat.isEmpty() || e.category == cat; }
+    void showFolderMenu (const juce::String& rootName);
     juce::Label status;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<int> crumbArea;
