@@ -1,5 +1,8 @@
 Free 4-slot one-shot layering sampler for macOS (Apple Silicon), VST3, CLAP and Audio Unit. By Dani Koenig.
 
+### New in v1.5.1
+- Manuals (EN and DE) now cover the melody preview
+
 ### New in v1.5.0
 - **Melody preview**: with Chromatic on, a sample you select in the library now plays along with the incoming MIDI melody, transposed to the pitch of the Lead slot. Pick a sample, hear if it fits, then drag it into a slot
 - Works while the DAW plays a sequence and with live keys. Without Chromatic nothing changes (click = preview, DAW running = sample swaps in the active slot)
