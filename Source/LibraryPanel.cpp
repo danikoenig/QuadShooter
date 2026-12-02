@@ -467,9 +467,10 @@ void LibraryPanel::audition (int row)
     if (row < 0 || row >= (int) items.size() || items[(size_t) row].type != Item::sample)
         return;
     const auto file = items[(size_t) row].entry.file;
-    if (processor.isHostPlaying())
+    if (processor.isHostPlaying() && ! processor.isChromatic())
     {
-        // DAW laeuft: nur ins aktive Slot wechseln, das Pattern spielt es im Takt
+        // DAW laeuft (ohne Chromatic): nur ins aktive Slot wechseln, das Pattern spielt es im Takt.
+        // Mit Chromatic geht es unten weiter: Vorhoer-Sample spielt die Melodie der Lead-Zelle mit.
         if (loadAndPlay (active(), file))
         {
             lastAuditioned = row;

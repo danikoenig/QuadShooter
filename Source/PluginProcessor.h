@@ -178,6 +178,8 @@ public:
 
     // Library: Vorhoeren nur bei gestoppter DAW, sonst wechselt ein Klick nur das Sample
     bool previewOnClick = true;
+    // Chromatic an: Vorhoer-Sample spielt die MIDI-Melodie der Lead-Zelle mit (transponiert)
+    bool isChromatic() const                  { return pChromatic->load() > 0.5f; }
     bool isHostPlaying() const                { return hostPlaying.load(); }
     bool canPreview() const                   { return previewOnClick && ! hostPlaying.load(); }
     // Kategorie-Filter pro Slot ("" = alle)
@@ -301,6 +303,11 @@ private:
     std::atomic<bool> previewStart { false };
     double previewPos = 0.0;
     bool   previewActive = false;
+    double previewRatio = 1.0;                       // Tonhoehe des laufenden Vorhoerens
+    std::atomic<float> previewRoot { noPitch };      // Grundton des Vorhoer-Samples
+    std::atomic<bool>  previewFollow { false };      // Vorhoer-Sample folgt der MIDI-Melodie
+    void startPreviewVoice (int note);
+    void renderPreview (juce::AudioBuffer<float>& buffer, int startSample, int numSamples);
     juce::SharedResourcePointer<SampleLibrary> library;
 
     // Parameter-Zeiger
