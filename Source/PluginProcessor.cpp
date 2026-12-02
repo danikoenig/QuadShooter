@@ -281,6 +281,7 @@ bool QuadShooterProcessor::loadSample (int slot, const juce::File& file)
         const juce::SpinLock::ScopedLockType sl (sampleLock);
         old = std::move (samples[slot]);
         samples[slot] = std::move (data);
+        previewFollow = false;   // Sample ist jetzt im Slot, kein doppeltes Vorhoeren
         for (auto& v : voices)
             v.layers[slot].active = false;
     }
@@ -311,15 +312,75 @@ bool QuadShooterProcessor::previewFile (const juce::File& file)
     reader->read (&data->buffer, 0, numSamples, 0, true, numChannels > 1);
     data->sampleRate = reader->sampleRate;
 
+    // Grundton wie beim Laden in einen Slot: Dateiname zuerst, sonst aus dem Klang
+    float root = noPitch;
+    const int nameRoot = SampleAnalysis::rootFromFileName (file.getFileNameWithoutExtension());
+    if (nameRoot >= 0)
+        root = (float) nameRoot;
+    else
+    {
+        const auto pitch = PitchDetector::detect (data->buffer, data->sampleRate);
+        if (pitch.tonal)
+            root = pitch.midi;
+    }
+    previewRoot = root;
+
     std::unique_ptr<SampleData> old;
     {
         const juce::SpinLock::ScopedLockType sl (sampleLock);
         old = std::move (previewSample);
         previewSample = std::move (data);
         previewActive = false;
+        previewRatio = 1.0;
     }
-    previewStart = true;
+    previewFollow = true;
+    // Laeuft eine Chromatic-Sequenz, spielt die Melodie das Sample ab: kein Extra-Klick in Originalhoehe
+    previewStart = ! (hostPlaying.load() && isChromatic());
     return true;
+}
+
+// Vorhoer-Sample auf die Tonhoehe bringen, die die Lead-Zelle bei dieser Taste hat
+void QuadShooterProcessor::startPreviewVoice (int note)
+{
+    if (previewSample == nullptr)
+        return;
+    const int lead = juce::jlimit (0, numSlots - 1, (int) std::round (pLead->load()));
+    const float rLead = effectiveRoot[(size_t) lead].load();
+    const float rPrev = previewRoot.load();
+
+    float diff = 0.0f;
+    if (rLead > noPitch + 1.0f && rPrev > noPitch + 1.0f)
+    {
+        diff = rLead - rPrev;
+        diff -= 12.0f * std::round (diff / 12.0f);   // naechste Oktave
+    }
+    const float semis = (float) (note - rootNote) + pTune[lead]->load() + diff;
+    previewRatio = std::exp2 ((double) semis / 12.0);
+    previewPos = 0.0;
+    previewActive = true;
+}
+
+void QuadShooterProcessor::renderPreview (juce::AudioBuffer<float>& buffer, int startSample, int numSamples)
+{
+    if (! previewActive || previewSample == nullptr)
+        return;
+    const auto& pb = previewSample->buffer;
+    const int n = pb.getNumSamples();
+    const double inc = previewSample->sampleRate / currentSampleRate * previewRatio;
+    const int chs = pb.getNumChannels();
+    for (int i = startSample; i < startSample + numSamples; ++i)
+    {
+        const int k = (int) previewPos;
+        if (k + 1 >= n) { previewActive = false; break; }
+        const float t = (float) (previewPos - k);
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+        {
+            const int sc = juce::jmin (ch, chs - 1);
+            const float a = pb.getSample (sc, k), b2 = pb.getSample (sc, k + 1);
+            buffer.addSample (ch, i, 0.8f * (a + t * (b2 - a)));
+        }
+        previewPos += inc;
+    }
 }
 
 void QuadShooterProcessor::clearSlot (int slot)
@@ -736,6 +797,14 @@ void QuadShooterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             if (preview >= -1)
                 startVoice (-1, 100, preview);
 
+            // Library-Vorhoeren per Klick: einmal in Originalhoehe
+            if (previewStart.exchange (false))
+            {
+                previewRatio = 1.0;
+                previewPos = 0.0;
+                previewActive = previewSample != nullptr;
+            }
+
             int pos = 0;
             for (const auto meta : midi)
             {
@@ -744,10 +813,15 @@ void QuadShooterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
                 if (when > pos)
                 {
                     renderVoices (buffer, pos, when - pos);
+                    renderPreview (buffer, pos, when - pos);
                     pos = when;
                 }
                 if (msg.isNoteOn())
+                {
                     startVoice (msg.getNoteNumber(), msg.getVelocity(), -1);
+                    if (previewFollow.load() && isChromatic())
+                        startPreviewVoice (msg.getNoteNumber());
+                }
                 else if (msg.isNoteOff())
                     releaseVoices (msg.getNoteNumber());
                 else if (msg.isAllNotesOff() || msg.isAllSoundOff())
@@ -756,33 +830,9 @@ void QuadShooterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
                             v.fadeStep = 1.0f / (float) (currentSampleRate * chokeFadeMs / 1000.0);
             }
             if (pos < numSamples)
+            {
                 renderVoices (buffer, pos, numSamples - pos);
-
-            // Library-Vorhoeren
-            if (previewStart.exchange (false))
-            {
-                previewPos = 0.0;
-                previewActive = previewSample != nullptr;
-            }
-            if (previewActive && previewSample != nullptr)
-            {
-                const auto& pb = previewSample->buffer;
-                const int n = pb.getNumSamples();
-                const double inc = previewSample->sampleRate / currentSampleRate;
-                const int chs = pb.getNumChannels();
-                for (int i = 0; i < numSamples && previewActive; ++i)
-                {
-                    const int k = (int) previewPos;
-                    if (k + 1 >= n) { previewActive = false; break; }
-                    const float t = (float) (previewPos - k);
-                    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
-                    {
-                        const int sc = juce::jmin (ch, chs - 1);
-                        const float a = pb.getSample (sc, k), b2 = pb.getSample (sc, k + 1);
-                        buffer.addSample (ch, i, 0.8f * (a + t * (b2 - a)));
-                    }
-                    previewPos += inc;
-                }
+                renderPreview (buffer, pos, numSamples - pos);
             }
 
             // Playhead pro Slot (juengste Stimme)

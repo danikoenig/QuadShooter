@@ -360,6 +360,26 @@ int main()
                "Vorhoeren klingt und laesst Slot A unveraendert");
     }
 
+    // Melodie-Vorhoeren (Chromatic): Library-Sample klingt transponiert zur Lead-Zelle
+    {
+        setParam (p, ParamIDs::chromatic, 1.0f);
+        setParam (p, ParamIDs::lead, 0.0f);   // A = C3, Grundton 60
+        for (int s = 0; s < numSlots; ++s) setParam (p, ParamIDs::mute (s), 1.0f);   // nur Vorhoeren hoeren
+        CHECK (p.previewFile (writeWav ("prevG", tone (67.0f, sr, 1.2), sr)), "Melodie-Vorhoeren: G-Sample geladen");
+        {
+            juce::AudioBuffer<float> tmp (2, 512);
+            juce::MidiBuffer none;
+            p.processBlock (tmp, none);   // Klick-Start verbrauchen
+        }
+        const float m = renderedPitch (p, 64, sr);   // Taste E: Lead klingt 64, Vorhoeren Oktave-gleich
+        const float pc = std::fmod (m, 12.0f);
+        char msg[96];
+        std::snprintf (msg, sizeof msg, "Melodie-Vorhoeren: Taste E -> Tonklasse E (%.2f)", m);
+        CHECK (m > 0.0f && std::abs (pc - 4.0f) < 0.3f, msg);
+        for (int s = 0; s < numSlots; ++s) setParam (p, ParamIDs::mute (s), 0.0f);
+        setParam (p, ParamIDs::chromatic, 0.0f);
+    }
+
     // State speichern / laden
     {
         p.setRootOverride (2, 50);
