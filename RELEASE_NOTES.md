@@ -27,7 +27,7 @@ Free 4-slot one-shot layering sampler for macOS (Apple Silicon), VST3, CLAP and 
 - **Manuals**: new PDF manuals in English and German, attached to this release (also linked on the download page)
 - Manual covers quick start, every control, recipes and install
 
-**Download `QuadShooter-Installer.pkg`** and double-click it. macOS blocks it the first time: open System Settings > Privacy & Security and click "Open Anyway". Full guide: see INSTALL.txt in the ZIP or in the repository.
+**Download `QuadShooter-Installer.pkg`** and double-click it. Full guide: see INSTALL.txt in the ZIP or in the repository.
 
 ### New in v0.4.2
 - **CLAP format** (Bitwig, Reaper ...) in addition to VST3 and Audio Unit. The installer puts it in /Library/Audio/Plug-Ins/CLAP.
@@ -50,4 +50,4 @@ Requirements: Apple Silicon Mac (M1 or newer), macOS 11 or newer.
 
 ---
 
-Gratis 4-Slot-Sampler zum Layern von One-Shots, VST3 und Audio Unit für Apple-Silicon-Macs. **`QuadShooter-Installer.pkg`** herunterladen und doppelklicken; beim ersten Mal unter Systemeinstellungen > Datenschutz & Sicherheit auf «Dennoch öffnen» klicken. Anleitung: INSTALL.txt.
+Gratis 4-Slot-Sampler zum Layern von One-Shots, VST3 und Audio Unit für Apple-Silicon-Macs. **`QuadShooter-Installer.pkg`** herunterladen und doppelklicken. Anleitung: INSTALL.txt.
