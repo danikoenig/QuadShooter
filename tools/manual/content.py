@@ -26,6 +26,7 @@ CONTENT = {
  "sections": [
   ("#4fb8ee", "SLOTS A, B, C, D", [
     ("Slot", "Own colour, waveform, MUTE and a fine PITCH slider (plus or minus 12 semitones in 1-cent steps, Shift = 0.2 cent)."),
+    ("TIME", "Plays the slot up to 40 ms earlier (left) or later (right) than the note, like several people clapping not quite together. Double-click = 0. Keep one slot at 0 and push the others later: no extra latency. As soon as a slot is set earlier, Quad Shooter reports 40 ms latency and the DAW compensates it during playback; only live playing feels the 40 ms."),
     ("Root detection", "The key in the file name is used first (Chord_Hit_Dm, Kick_F), otherwise the sound is analysed. Claps, hats and noise are marked as no pitch."),
     ("Root note", "Click the note under a waveform for the root menu, double-click to type it (F#2, Eb1)."),
     ("Prev / Next", "Step through the library for the selected slot."),
@@ -99,6 +100,7 @@ CONTENT = {
  "sections": [
   ("#4fb8ee", "SLOTS A, B, C, D", [
     ("Slot", "Eigene Farbe, Wellenform, MUTE und ein PITCH-Feinregler (plus oder minus 12 Halbtöne in 1-Cent-Schritten, Shift = 0,2 Cent)."),
+    ("TIME", "Spielt den Slot bis 40 ms früher (links) oder später (rechts) als die Note, wie mehrere Leute, die nicht ganz gleichzeitig klatschen. Doppelklick = 0. Einen Slot auf 0 lassen und die anderen später schieben: keine zusätzliche Latenz. Sobald ein Slot früher steht, meldet Quad Shooter 40 ms Latenz und die DAW gleicht sie beim Abspielen aus; nur beim Live-Einspielen spürt man die 40 ms."),
     ("Grundton", "Zuerst zählt die Tonart im Dateinamen (Chord_Hit_Dm, Kick_F), sonst wird der Klang analysiert. Claps, Hats und Rauschen werden als ohne Tonhöhe erkannt."),
     ("Root-Note", "Die Note unter der Wellenform anklicken für das Root-Menü, doppelklicken zum Eintippen (F#2, Eb1)."),
     ("Prev / Next", "Blättert durch die Library für den gewählten Slot."),

@@ -29,6 +29,7 @@ namespace ParamIDs
     inline juce::String lowCut  (int s) { return slotID ("lowCut", s); }
     inline juce::String highCut (int s) { return slotID ("highCut", s); }
     inline juce::String vel     (int s) { return slotID ("vel", s); }
+    inline juce::String nudge   (int s) { return slotID ("nudge", s); }
 
     // XY-Mixer
     inline constexpr const char* xyX        = "xyX";
@@ -93,6 +94,7 @@ inline double delayNoteQuarters (int i)
 }
 
 inline constexpr float releaseOffValue = 5000.0f;
+inline constexpr float maxNudgeMs = 40.0f;      // TIME pro Slot: -40 .. +40 ms
 inline constexpr int   rootNote = 60;            // C3: Originalhoehe im Chromatic-Modus
 inline constexpr float noPitch = -1000.0f;       // Slot ohne erkannten Ton
 inline constexpr int   rootAuto = -1;            // Root-Override: automatisch erkennen
@@ -212,6 +214,7 @@ private:
         double envSamples = 0.0;
         float  envLevel = 1.0f;
         float  velGain = 1.0f;
+        int    wait = 0;              // TIME: Samples bis dieser Layer startet
         float  toneLp[2] {};          // Tilt
         float  hp1[2] {}, hp2[2] {};  // Low Cut (SVF)
         float  lp1[2] {}, lp2[2] {};  // High Cut (SVF)
@@ -323,6 +326,10 @@ private:
     std::atomic<float>* pLowCut[numSlots] {};
     std::atomic<float>* pHighCut[numSlots] {};
     std::atomic<float>* pVel[numSlots] {};
+    std::atomic<float>* pNudge[numSlots] {};
+    int lookaheadSamples = 0;        // > 0, sobald ein Slot frueher (TIME < 0) spielen soll
+    int baseLatency = 0;
+    void updateLookahead();
     std::atomic<float> *pX = nullptr, *pY = nullptr, *pKeySync = nullptr, *pSyncMode = nullptr, *pLead = nullptr,
                        *pChromatic = nullptr, *pAttack = nullptr, *pAmpDecay = nullptr,
                        *pRelease = nullptr, *pClipOn = nullptr,

@@ -1,5 +1,10 @@
 Free 4-slot one-shot layering sampler for macOS (Apple Silicon), VST3, CLAP and Audio Unit. By Dani Koenig.
 
+### New in v1.6.0
+- **TIME slider per slot**: play each layer up to 40 ms earlier or later than the note. Stack 3 or 4 claps and let them land slightly apart, like a room full of people clapping, for a loose, human, J Dilla-style feel. Shift = fine steps, double-click = 0
+- Keep one slot at 0 and move the others later: no extra latency. As soon as a slot is set earlier, Quad Shooter reports 40 ms latency and the DAW compensates it during playback (only live playing feels it)
+- Manuals updated
+
 ### New in v1.5.1
 - Manuals (EN and DE) now cover the melody preview
 

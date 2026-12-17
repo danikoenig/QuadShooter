@@ -9,7 +9,7 @@ By Dani Koenig. Sister plugin of [One Shooter](https://github.com/danikoenig/One
 
 ## Features
 
-- **4 sample slots A, B, C, D**, each with its own colour, waveform, Mute and a fine Pitch slider (±12 semitones in 1-cent steps, Shift = 0.2 cent)
+- **4 sample slots A, B, C, D**, each with its own colour, waveform, Mute and a fine Pitch slider (±12 semitones in 1-cent steps, Shift = 0.2 cent) and a TIME slider (play the slot up to 40 ms earlier or later, for loose, human layers)
 - **Edit row** for the selected slot (like XLN XO): Sample Start/End, Level, Pan, Envelope Hold/Decay, Pitch, Tone, Cut Low/High, VelSens
 - **XY Mix** in the middle: blend the four slots with one dot. Corner = one slot, centre = all four equal (equal power)
 - **Root detection** on every sample: the key in the file name first (e.g. `Chord_Hit_Dm`, `Kick_F`), otherwise the sound is analysed. Claps, hats and noise are recognised as "no pitch"

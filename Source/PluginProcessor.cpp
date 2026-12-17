@@ -58,6 +58,7 @@ QuadShooterProcessor::QuadShooterProcessor()
         pLowCut[s]  = apvts.getRawParameterValue (ParamIDs::lowCut (s));
         pHighCut[s] = apvts.getRawParameterValue (ParamIDs::highCut (s));
         pVel[s]   = apvts.getRawParameterValue (ParamIDs::vel (s));
+        pNudge[s] = apvts.getRawParameterValue (ParamIDs::nudge (s));
         rootOverride[(size_t) s] = rootAuto;
         effectiveRoot[(size_t) s] = noPitch;
         playPos[(size_t) s] = -1.0f;
@@ -108,6 +109,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout QuadShooterProcessor::create
                   [] (float v, int) { return (v > 0.0f ? "+" : "") + String (v, 2) + " st"; });
         addFloat (ParamIDs::start (s), L + " Start", { 0.0f, 1.0f }, 0.0f, pct);
         addFloat (ParamIDs::end (s),   L + " End",   { 0.0f, 1.0f }, 1.0f, pct);
+        addFloat (ParamIDs::nudge (s), L + " Time", { -maxNudgeMs, maxNudgeMs, 0.01f }, 0.0f,
+                  [] (float v, int) { return std::abs (v) < 0.005f ? String ("0.0 ms") : (v > 0 ? "+" : "") + String (v, 1) + " ms"; });
         addFloat (ParamIDs::pan (s),   L + " Pan",   { -1.0f, 1.0f }, 0.0f,
                   [] (float v, int) { return std::abs (v) < 0.005f ? String ("C") : (v < 0 ? "L" : "R") + String (roundToInt (std::abs (v) * 100.0f)); });
         layout.add (std::make_unique<AudioParameterBool> (ParameterID { ParamIDs::mute (s), 1 }, L + " Mute", false));
@@ -196,7 +199,9 @@ void QuadShooterProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     oversampler = std::make_unique<juce::dsp::Oversampling<float>> (
         numCh, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false);
     oversampler->initProcessing ((size_t) samplesPerBlock);
-    setLatencySamples ((int) std::round (oversampler->getLatencyInSamples()));
+    baseLatency = (int) std::round (oversampler->getLatencyInSamples());
+    lookaheadSamples = -1;
+    updateLookahead();
 
     clipDriveSmoothed.reset (sampleRate * 4.0, 0.02);
     clipDriveSmoothed.setCurrentAndTargetValue (1.0f);
@@ -529,6 +534,9 @@ void QuadShooterProcessor::startVoice (int note, int midiVelocity, int soloSlot)
         L.baseIncrement = d->sampleRate / currentSampleRate;
         const float sens = pVel[s]->load();
         L.velGain = (1.0f - sens) + sens * vel * vel;
+        // TIME: frueher/spaeter. Frueher geht nur ueber die Vorlaufzeit (Lookahead, als Latenz gemeldet)
+        const int nudge = (int) std::round (pNudge[s]->load() * 0.001 * currentSampleRate);
+        L.wait = soloSlot >= 0 ? 0 : juce::jmax (0, lookaheadSamples + nudge);
         any = true;
     }
     if (! any)
@@ -630,6 +638,7 @@ void QuadShooterProcessor::renderVoices (juce::AudioBuffer<float>& out, int star
                     continue;
                 const auto* d = renderSamples[s];
                 if (d == nullptr) { L.active = false; continue; }
+                if (L.wait > 0) { --L.wait; anyLayer = true; continue; }
                 const auto& D = dsp[s];
 
                 // Hold / Decay pro Slot
@@ -770,9 +779,24 @@ void QuadShooterProcessor::processClipper (juce::AudioBuffer<float>& buffer)
     clipReductionDb = maxReduction > prev ? maxReduction : prev * 0.85f;
 }
 
+void QuadShooterProcessor::updateLookahead()
+{
+    // Vorlauf nur, wenn mindestens ein Slot frueher spielen soll; sonst keine zusaetzliche Latenz
+    bool anyEarly = false;
+    for (int s = 0; s < numSlots; ++s)
+        anyEarly = anyEarly || pNudge[s]->load() < -0.005f;
+    const int look = anyEarly ? (int) std::round (maxNudgeMs * 0.001 * currentSampleRate) : 0;
+    if (look != lookaheadSamples)
+    {
+        lookaheadSamples = look;
+        setLatencySamples (baseLatency + look);
+    }
+}
+
 void QuadShooterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
+    updateLookahead();
     buffer.clear();
     const int numSamples = buffer.getNumSamples();
 

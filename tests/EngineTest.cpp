@@ -380,6 +380,39 @@ int main()
         setParam (p, ParamIDs::chromatic, 0.0f);
     }
 
+    // TIME pro Slot: spaeter / frueher (mit Vorlauf und gemeldeter Latenz)
+    {
+        // Nur der Clap in Slot C, zwei Instanzen vergleichen: Einsatzzeitpunkt messen
+        auto onset = [&] (float nudgeMs, int& latencyOut)
+        {
+            QuadShooterProcessor q;
+            q.setPlayConfigDetails (0, 2, sr, 8192);
+            q.prepareToPlay (sr, 8192);
+            q.loadSample (0, writeWav ("clapT", clap (sr), sr));
+            setParam (q, ParamIDs::xyX, 0.0f); setParam (q, ParamIDs::xyY, 1.0f);   // nur A
+            setParam (q, ParamIDs::nudge (0), nudgeMs);
+            for (int i = 0; i < 3; ++i) render (q, 60, 0.05, sr);
+            {   // 1 s Stille, damit kein Ausklang in die Messung faellt
+                juce::AudioBuffer<float> sil (2, 4800);
+                for (int k = 0; k < 10; ++k) { juce::MidiBuffer m; q.processBlock (sil, m); }
+            }
+            auto o = render (q, 60, 0.3, sr);
+            latencyOut = q.getLatencySamples();
+            for (int i = 0; i < o.getNumSamples(); ++i)
+                if (std::abs (o.getSample (0, i)) > 0.01f) return i;
+            return -1;
+        };
+        int lat0 = 0, latLate = 0, latEarly = 0;
+        const int t0 = onset (0.0f, lat0), tLate = onset (20.0f, latLate), tEarly = onset (-10.0f, latEarly);
+        const int ms20 = (int) (0.020 * sr), ms40 = (int) (0.040 * sr), ms10 = (int) (0.010 * sr);
+        char msg[200];
+        std::snprintf (msg, sizeof msg, "TIME +20 ms: Einsatz %d -> %d Samples (erw. +%d), keine Zusatz-Latenz (%d -> %d)", t0, tLate, ms20, lat0, latLate);
+        CHECK (std::abs ((tLate - t0) - ms20) <= 2 && latLate == lat0, msg);
+        std::snprintf (msg, sizeof msg, "TIME -10 ms: Latenz +%d (erw. %d), nach Ausgleich %d Samples frueher (erw. %d)",
+                       latEarly - lat0, ms40, (t0) - (tEarly - (latEarly - lat0)), ms10);
+        CHECK (latEarly - lat0 == ms40 && std::abs ((t0 - (tEarly - (latEarly - lat0))) - ms10) <= 2, msg);
+    }
+
     // State speichern / laden
     {
         p.setRootOverride (2, 50);

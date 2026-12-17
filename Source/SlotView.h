@@ -13,6 +13,7 @@ public:
     void mouseUp (const juce::MouseEvent& e) override;
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override;
     juce::RangedAudioParameter* param = nullptr;   // fuer Automations-Gesten
+    double scale = 1.0;                            // Schrittweite (Pitch: 1, Time: 5)
 private:
     float lastX = 0.0f;
     bool dragging = false;
@@ -68,9 +69,10 @@ private:
     bool wasActive = false, wasLead = false, wasMuted = false, dragHover = false;
 
     juce::TextButton prevButton { "<" }, nextButton { ">" }, loadButton { "Load" }, muteButton { "M" };
-    FineSlider pitchSlider;
-    juce::Label pitchValue;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> pitchAtt;
+    FineSlider pitchSlider, timeSlider;
+    juce::Label pitchValue, timeValue;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> pitchAtt, timeAtt;
+    juce::Rectangle<int> timeArea;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> muteAtt;
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<juce::TextEditor> rootEditor;

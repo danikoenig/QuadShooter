@@ -19,7 +19,7 @@ void FineSlider::mouseDrag (const juce::MouseEvent& e)
         return;
     const float dx = e.position.x - lastX;
     lastX = e.position.x;
-    const double perPixel = e.mods.isShiftDown() ? 0.002 : 0.02;   // Halbtoene
+    const double perPixel = (e.mods.isShiftDown() ? 0.002 : 0.02) * scale;   // Pitch: Halbtoene, Time: x5 in ms
     setValue (juce::jlimit (getMinimum(), getMaximum(), getValue() + dx * perPixel), juce::sendNotificationSync);
 }
 
@@ -36,7 +36,7 @@ void FineSlider::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhe
     const float d = std::abs (w.deltaY) > std::abs (w.deltaX) ? w.deltaY : -w.deltaX;
     if (std::abs (d) < 1e-6f)
         return;
-    const double step = e.mods.isShiftDown() ? 0.001 : 0.01;
+    const double step = (e.mods.isShiftDown() ? 0.001 : 0.01) * scale;
     setValue (juce::jlimit (getMinimum(), getMaximum(), getValue() + (d > 0 ? step : -step)), juce::sendNotificationSync);
 }
 
@@ -83,6 +83,31 @@ SlotView::SlotView (QuadShooterProcessor& p, int i)
     pitchValue.setInterceptsMouseClicks (false, false);
     pitchValue.setText (pitchSlider.getTextFromValue (pitchSlider.getValue()), juce::dontSendNotification);
     addAndMakeVisible (pitchValue);
+
+    // TIME: Layer frueher oder spaeter ausloesen (Flam, Swing, "viele Haende klatschen")
+    timeSlider.setSliderStyle (juce::Slider::LinearBar);
+    timeSlider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    timeSlider.getProperties().set ("accent", colour.toString());
+    timeSlider.getProperties().set ("bipolar", true);
+    timeSlider.setTooltip ("Time of slot " + slotLetter (index) + ": play it up to 40 ms earlier (left) or later (right) "
+                           "than the note, for a loose, human layer. Hold Shift for fine steps, double-click = 0.");
+    timeSlider.scale = 5.0;
+    timeSlider.onValueChange = [this] { timeValue.setText (timeSlider.getTextFromValue (timeSlider.getValue()), juce::dontSendNotification); };
+    addAndMakeVisible (timeSlider);
+    timeAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, ParamIDs::nudge (index), timeSlider);
+    timeSlider.setDoubleClickReturnValue (true, 0.0);
+    timeSlider.param = processor.apvts.getParameter (ParamIDs::nudge (index));
+    timeSlider.textFromValueFunction = [] (double v)
+    {
+        if (std::abs (v) < 0.05) return juce::String ("0.0 ms");
+        return (v > 0 ? "+" : "") + juce::String (v, 1) + " ms";
+    };
+    timeValue.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+    timeValue.setColour (juce::Label::textColourId, text);
+    timeValue.setJustificationType (juce::Justification::centredRight);
+    timeValue.setInterceptsMouseClicks (false, false);
+    timeValue.setText (timeSlider.getTextFromValue (timeSlider.getValue()), juce::dontSendNotification);
+    addAndMakeVisible (timeValue);
 
     samplesChanged();
 }
@@ -267,6 +292,7 @@ void SlotView::paint (juce::Graphics& g)
     g.setColour (textDim);
     g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
     g.drawText ("PITCH", pitchArea.withWidth (40), juce::Justification::centredLeft);
+    g.drawText ("TIME", timeArea.withWidth (40), juce::Justification::centredLeft);
 }
 
 void SlotView::resized()
@@ -294,6 +320,15 @@ void SlotView::resized()
         pitchValue.setBounds (la.removeFromRight (56));
         la.removeFromRight (6);
         pitchSlider.setBounds (la.reduced (0, 4));
+    }
+    r.removeFromBottom (2);
+    timeArea = r.removeFromBottom (20);
+    {
+        auto la = timeArea;
+        la.removeFromLeft (42);
+        timeValue.setBounds (la.removeFromRight (56));
+        la.removeFromRight (6);
+        timeSlider.setBounds (la.reduced (0, 4));
     }
     r.removeFromBottom (8);
     notePill = r.removeFromBottom (24);
